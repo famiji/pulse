@@ -75,11 +75,6 @@ func NewWriter(w io.Writer) *Writer {
 	return &Writer{w: w, lineLen: 60}
 }
 
-// NewWriterWidth creates a new FASTA writer with specified line width.
-func NewWriterWidth(w io.Writer, width int) *Writer {
-	return &Writer{w: w, lineLen: width}
-}
-
 // Write writes a single FASTA record.
 func (w *Writer) Write(rec *Record) error {
 	header := rec.ID
@@ -110,15 +105,4 @@ func (w *Writer) WriteAll(records []Record) error {
 		}
 	}
 	return nil
-}
-
-// WriteFile writes all FASTA records to a file.
-func WriteFile(path string, records []Record) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	w := NewWriter(f)
-	return w.WriteAll(records)
 }

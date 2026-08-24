@@ -293,7 +293,3 @@ func parseEMBL(r io.Reader, firstLine string) ([]fasta.Record, error) {
 }
 
 // IsCompressed returns true if the file appears to be compressed.
-func IsCompressed(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".gz" || ext == ".bz2"
-}
