@@ -53,6 +53,9 @@ func TestDetectFiltersPartialContigs(t *testing.T) {
 	if results[0].Contigs != 1 {
 		t.Errorf("expected 1 qualifying contig, got %d", results[0].Contigs)
 	}
+	if len(results[0].ContigNames) != 1 || results[0].ContigNames[0] != "c1" {
+		t.Errorf("expected contig names [c1], got %v", results[0].ContigNames)
+	}
 }
 
 func TestDetectBreadthIsUnionNotSum(t *testing.T) {

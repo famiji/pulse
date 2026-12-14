@@ -87,7 +87,7 @@ pulse --jobs 8 --fofn files.txt          # parallel, list of files
 ## Output columns
 
 ```
-#FILE   PLASMID  ACCESSION  HOST  LENGTH  %BREADTH  %IDENTITY  CONTIGS  TOPOLOGY  SPECIES  COUNTRY  ECOSYSTEM  DESCRIPTION
+#FILE   PLASMID  ACCESSION  HOST  LENGTH  %BREADTH  %IDENTITY  CONTIGS  CONTIG_NAMES  TOPOLOGY  SPECIES  COUNTRY  ECOSYSTEM  DESCRIPTION
 ```
 
 - `PLASMID` — concise plasmid name (from metadata, else the accession)
@@ -97,6 +97,7 @@ pulse --jobs 8 --fofn files.txt          # parallel, list of files
 - `%BREADTH` — fraction of the plasmid covered by qualifying contigs
 - `%IDENTITY` — best identity among all hits
 - `CONTIGS` — number of qualifying contigs
+- `CONTIG_NAMES` — names of those contigs, comma-separated, sorted
 - `TOPOLOGY` — circular / linear (from metadata)
 - `SPECIES` / `COUNTRY` / `ECOSYSTEM` — structured sample metadata (taxonomy + biosample)
 

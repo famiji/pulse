@@ -114,14 +114,15 @@ func mergedLength(hits []Hit, ext func(Hit) (int, int)) int {
 
 // PlasmidResult is the aggregated result for one plasmid.
 type PlasmidResult struct {
-	Accession string  // plasmid accession (subject ID)
-	SLen      int     // plasmid length
-	Breadth   float64 // % of the plasmid covered by qualifying contigs
-	BestID    float64 // best %identity among all hits
-	Contigs   int     // number of qualifying contigs
-	Topology  string  // circular / linear (filled from metadata when available)
-	Name      string  // human readable plasmid name
-	Host      string  // host organism (from metadata when available)
+	Accession   string   // plasmid accession (subject ID)
+	SLen        int      // plasmid length
+	Breadth     float64  // % of the plasmid covered by qualifying contigs
+	BestID      float64  // best %identity among all hits
+	Contigs     int      // number of qualifying contigs
+	ContigNames []string // names of the qualifying contigs, sorted
+	Topology    string   // circular / linear (filled from metadata when available)
+	Name        string   // human readable plasmid name
+	Host        string   // host organism (from metadata when available)
 }
 
 // Options controls plasmid aggregation.
@@ -175,12 +176,14 @@ func Detect(hits []Hit, opts Options) ([]PlasmidResult, error) {
 		var qualifying []Hit
 		qualContigs := 0
 		bestID := 0.0
+		var contigNames []string
 		for _, chits := range byContig {
 			cov := ContigCoverage(contigLen[chits[0].QSeqID], chits)
 			if cov < opts.MinCov {
 				continue
 			}
 			qualContigs++
+			contigNames = append(contigNames, chits[0].QSeqID)
 			qualifying = append(qualifying, chits...)
 			for _, h := range chits {
 				if h.PIdent > bestID {
@@ -188,6 +191,7 @@ func Detect(hits []Hit, opts Options) ([]PlasmidResult, error) {
 				}
 			}
 		}
+		slices.Sort(contigNames)
 
 		if len(qualifying) == 0 {
 			continue
@@ -206,11 +210,12 @@ func Detect(hits []Hit, opts Options) ([]PlasmidResult, error) {
 		}
 
 		results = append(results, PlasmidResult{
-			Accession: acc,
-			SLen:      slen,
-			Breadth:   breadth,
-			BestID:    bestID,
-			Contigs:   qualContigs,
+			Accession:   acc,
+			SLen:        slen,
+			Breadth:     breadth,
+			BestID:      bestID,
+			Contigs:     qualContigs,
+			ContigNames: contigNames,
 		})
 	}
 

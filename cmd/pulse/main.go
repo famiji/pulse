@@ -241,7 +241,7 @@ func main() {
 		sep = ","
 	}
 	if !noheader {
-		fmt.Println(strings.Join([]string{"#FILE", "PLASMID", "ACCESSION", "HOST", "LENGTH", "%BREADTH", "%IDENTITY", "CONTIGS", "TOPOLOGY", "SPECIES", "COUNTRY", "ECOSYSTEM", "DESCRIPTION"}, sep))
+		fmt.Println(strings.Join([]string{"#FILE", "PLASMID", "ACCESSION", "HOST", "LENGTH", "%BREADTH", "%IDENTITY", "CONTIGS", "CONTIG_NAMES", "TOPOLOGY", "SPECIES", "COUNTRY", "ECOSYSTEM", "DESCRIPTION"}, sep))
 	}
 
 	// Process files, up to --jobs in parallel, keeping output in input order.
@@ -434,6 +434,7 @@ func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float6
 			fmt.Sprintf("%.2f", r.Breadth),
 			fmt.Sprintf("%.2f", r.BestID),
 			fmt.Sprintf("%d", r.Contigs),
+			strings.Join(r.ContigNames, ","),
 			topology,
 			species,
 			country,
