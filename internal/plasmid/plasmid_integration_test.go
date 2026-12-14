@@ -25,7 +25,7 @@ func lcgDNA(n int, seed uint32) string {
 	b.Grow(n)
 	bases := "ACGT"
 	r := seed
-	for i := 0; i < n; i++ {
+	for range n {
 		r = r*1664525 + 1013904223
 		b.WriteByte(bases[(r>>16)%4])
 	}

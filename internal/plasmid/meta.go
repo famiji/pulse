@@ -3,6 +3,7 @@ package plasmid
 import (
 	"bufio"
 	"encoding/csv"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,11 +19,11 @@ type Meta struct {
 	Length      int
 	// Linked metadata (populated by LoadAllMetadata across taxonomy.csv and
 	// biosample.csv). Left empty when the auxiliary files are not present.
-	TaxonomyUID string
+	TaxonomyUID  string
 	BioSampleUID string
-	Species     string // structural host species (e.g. "Escherichia coli")
-	Country     string // sample origin country (biosample LOCATION_name)
-	Ecosystem   string // sample ecological context (biosample ECOSYSTEM_tags)
+	Species      string // structural host species (e.g. "Escherichia coli")
+	Country      string // sample origin country (biosample LOCATION_name)
+	Ecosystem    string // sample ecological context (biosample ECOSYSTEM_tags)
 }
 
 var hostRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:strain|str\.|subsp\.)?\s*(?:plasmid\s+)?`)
@@ -81,7 +82,7 @@ func LoadMeta(path string) map[string]Meta {
 	}
 	for {
 		rec, err := r.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -130,7 +131,7 @@ func LoadAllMetadata(dbDir string) map[string]Meta {
 	}
 
 	speciesByTax := loadTaxonomy(filepath.Join(dbDir, "taxonomy.csv"))
-	country := make(map[string]string) // bioSampleUID -> country
+	country := make(map[string]string)   // bioSampleUID -> country
 	ecosystem := make(map[string]string) // bioSampleUID -> ecosystem
 	bsTaxUID := make(map[string]string)  // bioSampleUID -> taxonomyUID
 	if rows := loadBiosample(filepath.Join(dbDir, "biosample.csv")); len(rows) > 0 {
@@ -210,7 +211,7 @@ func loadBiosample(path string) map[string]biosampleRow {
 	eciIdx := idx["ECOSYSTEM_tags"]
 	for {
 		rec, err := r.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
@@ -259,7 +260,7 @@ func loadTaxonomy(path string) map[string]string {
 	spIdx := idx["TAXONOMY_species"]
 	for {
 		rec, err := r.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {

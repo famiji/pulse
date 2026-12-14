@@ -8,14 +8,14 @@ import (
 
 func TestHostFromDescription(t *testing.T) {
 	cases := map[string]string{
-		"Escherichia coli strain UTME-10 plasmid pUTME-10-5-pCol, complete sequence": "Escherichia coli",
-		"Escherichia coli str. UTME-10 plasmid pX, complete sequence":                 "Escherichia coli",
+		"Escherichia coli strain UTME-10 plasmid pUTME-10-5-pCol, complete sequence":           "Escherichia coli",
+		"Escherichia coli str. UTME-10 plasmid pX, complete sequence":                          "Escherichia coli",
 		"Klebsiella pneumoniae subsp. pneumoniae NTUH-K2044 plasmid pK2044, complete sequence": "Klebsiella pneumoniae",
 		"Salmonella enterica subsp. enterica serovar Typhi plasmid pYD1, complete sequence":    "Salmonella enterica",
-		"Neisseria gonorrhoeae plasmid pJD1, complete sequence":                                 "Neisseria gonorrhoeae",
-		"":                     "",
-		"Plasmid pX unknown":   "Plasmid pX",
-		"Unnamed plasmid":      "Unnamed plasmid",
+		"Neisseria gonorrhoeae plasmid pJD1, complete sequence":                                "Neisseria gonorrhoeae",
+		"":                   "",
+		"Plasmid pX unknown": "Plasmid pX",
+		"Unnamed plasmid":    "Unnamed plasmid",
 	}
 	for desc, want := range cases {
 		if got := HostFromDescription(desc); got != want {

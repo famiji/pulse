@@ -13,9 +13,10 @@
 package plasmid
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -93,7 +94,7 @@ func mergedLength(hits []Hit, ext func(Hit) (int, int)) int {
 	if len(ivs) == 0 {
 		return 0
 	}
-	sort.Slice(ivs, func(i, j int) bool { return ivs[i].lo < ivs[j].lo })
+	slices.SortFunc(ivs, func(a, b interval) int { return cmp.Compare(a.lo, b.lo) })
 
 	total := 0
 	cur := ivs[0]
@@ -213,11 +214,11 @@ func Detect(hits []Hit, opts Options) ([]PlasmidResult, error) {
 		})
 	}
 
-	sort.Slice(results, func(i, j int) bool {
-		if results[i].Breadth != results[j].Breadth {
-			return results[i].Breadth > results[j].Breadth
+	slices.SortFunc(results, func(i, j PlasmidResult) int {
+		if i.Breadth != j.Breadth {
+			return -cmp.Compare(i.Breadth, j.Breadth) // breadth descending
 		}
-		return results[i].Accession < results[j].Accession
+		return cmp.Compare(i.Accession, j.Accession)
 	})
 	return results, nil
 }

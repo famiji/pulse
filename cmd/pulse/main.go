@@ -14,6 +14,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -133,7 +134,7 @@ func main() {
 			China: china,
 		}
 		if err := plsdb.Download(opts); err != nil {
-			if err == plsdb.ErrPartial {
+			if errors.Is(err, plsdb.ErrPartial) {
 				msg(quiet, "Some files already existed; use --force to replace them.")
 				os.Exit(0)
 			}
@@ -251,17 +252,12 @@ func main() {
 	results := make([]fileResult, len(args))
 
 	// Cap jobs at the number of files to avoid spawning idle workers.
-	njobs := jobs
-	if njobs > len(args) {
-		njobs = len(args)
-	}
+	njobs := min(jobs, len(args))
 
 	var wg sync.WaitGroup
 	indexCh := make(chan int)
-	for w := 0; w < njobs; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range njobs {
+		wg.Go(func() {
 			for idx := range indexCh {
 				file := args[idx]
 				msg(quiet, "Processing:", file)
@@ -351,7 +347,7 @@ func main() {
 
 				msg(quiet, "Done.")
 			}
-		}()
+		})
 	}
 
 	// Feed work and wait for all workers.

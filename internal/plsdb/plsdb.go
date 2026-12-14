@@ -10,15 +10,16 @@
 //   - taxonomy.csv:       taxonomy lineage used to enrich host species
 //   - biosample.csv:      sample origin / ecological metadata
 //
-// Downloading is split into concurrent Range fragments for the large files and
-// honours a proxy (either a passed --proxy URL or the standard HTTP_PROXY/
-// HTTPS_PROXY environment variables) so that users behind a proxy (common for
-// mainland-China networks) can reach Figshare quickly and reliably.
+// Downloading is split into concurrent Range fragments for the large files. A
+// --china mirror hosted on ScienceDB is available as an alternative to Figshare
+// for mainland-China networks, and a proxy (either a passed --proxy URL or the
+// standard HTTP_PROXY/HTTPS_PROXY environment variables) is also honoured.
 package plsdb
 
 import (
 	"compress/bzip2"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,13 +42,8 @@ type DistFile struct {
 	Transform func(src, dest string) error
 }
 
-// scienceDBBase is the root URL of the PLSDB mirror hosted on ScienceDB.
-//
-// TODO(user): fill with the real ScienceDB download base once the dataset
-// link is available (e.g. "https://www.scidb.cn/s/xxxxxxxx" or the direct
-// file base used by the mirror). Files are appended as
-// scienceDBBase + "/" + fileName.
-const scienceDBBase = "https://www.scidb.cn/PUT_YOUR_DATASET_BASE_HERE"
+// PLSDB is also mirrored on ScienceDB. Direct download links are hardcoded
+// here so the China mirror is available without any extra API calls.
 
 // figshareFiles returns the official PLSDB Figshare release file set.
 func figshareFiles() map[string]DistFile {
@@ -74,12 +70,29 @@ func figshareFiles() map[string]DistFile {
 // chineseFiles returns the PLSDB file set served from the ScienceDB mirror.
 // Sizes are identical to the Figshare release.
 func chineseFiles() map[string]DistFile {
-	fs := figshareFiles()
-	for name, df := range fs {
-		df.URL = scienceDBBase + "/" + name
-		fs[name] = df
+	return map[string]DistFile{
+		"nuccore.csv": {
+			URL: "https://download.scidb.cn/download?fileId=200d0a231770c2dfec2d2fc29ae943d6&path=/V1/nuccore.csv&username=famiji1117@gmail.com&fileName=nuccore.csv",
+			Size: 16972243, Required: true,
+		},
+		"taxonomy.csv": {
+			URL: "https://download.scidb.cn/download?fileId=7e847114fba110d74fec0a16cfa666ac&path=/V1/taxonomy.csv&username=famiji1117@gmail.com&fileName=taxonomy.csv",
+			Size: 2365027, Required: true,
+		},
+		"biosample.csv": {
+			URL: "https://download.scidb.cn/download?fileId=13e6327aa9e4ebfc82c3671afd16212c&path=/V1/biosample.csv&username=famiji1117@gmail.com&fileName=biosample.csv",
+			Size: 11700408, Required: true,
+		},
+		"plsdb_sketch.msh": {
+			URL: "https://download.scidb.cn/download?fileId=72762cbdff97d3254c37f5d8743a3bdb&path=/V1/plsdb_sketch.msh&username=famiji1117@gmail.com&fileName=plsdb_sketch.msh",
+			Size: 593540312, Required: true,
+		},
+		"sequences.fasta.bz2": {
+			URL: "https://download.scidb.cn/download?fileId=a981369f027db127d70e55e1a46d1d48&path=/V1/sequences.fasta.bz2&username=famiji1117@gmail.com&fileName=sequences.fasta.bz2",
+			Size: 2055633972, Required: true,
+			Transform: decompressTransform,
+		},
 	}
-	return fs
 }
 
 // decompressTransform decompresses the bz2 FASTA into the final BLAST source.
@@ -133,25 +146,21 @@ func Download(opts Options) error {
 	var firstErr error
 	skipped := 0
 
-	downloadFile := func(df DistFile) {
-		defer wg.Done()
-		dest := filepath.Join(opts.Dir, df.Name)
-		err := downloadOne(client, dest, df, segs, opts.Quiet)
-		mu.Lock()
-		defer mu.Unlock()
-		if err == errExists && !opts.Force {
-			skipped++
-			return
-		}
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-
 	for name, df := range files {
 		df.Name = name // the map key is the destination file name
-		wg.Add(1)
-		go downloadFile(df)
+		wg.Go(func() {
+			dest := filepath.Join(opts.Dir, df.Name)
+			err := downloadOne(client, dest, df, segs, opts.Quiet)
+			mu.Lock()
+			defer mu.Unlock()
+			if errors.Is(err, errExists) && !opts.Force {
+				skipped++
+				return
+			}
+			if err != nil && firstErr == nil {
+				firstErr = err
+			}
+		})
 	}
 	wg.Wait()
 
@@ -317,7 +326,7 @@ func downloadRanged(client *http.Client, dest string, df DistFile, segs int, qui
 	var firstErr error
 
 	chunk := (size + int64(segs) - 1) / int64(segs)
-	for i := 0; i < segs; i++ {
+	for i := range segs {
 		start := int64(i) * chunk
 		end := start + chunk - 1
 		if end > size-1 {
@@ -326,9 +335,7 @@ func downloadRanged(client *http.Client, dest string, df DistFile, segs int, qui
 		partPath := fmt.Sprintf("%s.part%d", dest, i)
 		parts[i] = partPath
 
-		wg.Add(1)
-		go func(s, e int64, part string) {
-			defer wg.Done()
+		wg.Go(func() {
 			var werr error
 			defer func() {
 				if werr != nil {
@@ -339,20 +346,20 @@ func downloadRanged(client *http.Client, dest string, df DistFile, segs int, qui
 					mu.Unlock()
 				}
 			}()
-			if werr = fetchRange(client, part, df, s, e); werr != nil {
+			if werr = fetchRange(client, partPath, df, start, end); werr != nil {
 				return
 			}
 			// Verify the fragment written as many bytes as requested.
-			info, serr := os.Stat(part)
+			info, serr := os.Stat(partPath)
 			if serr != nil {
 				werr = serr
 				return
 			}
-			want := e - s + 1
+			want := end - start + 1
 			if info.Size() != want {
-				werr = fmt.Errorf("%s: fragment %d-%d size %d != %d", df.Name, s, e, info.Size(), want)
+				werr = fmt.Errorf("%s: fragment %d-%d size %d != %d", df.Name, start, end, info.Size(), want)
 			}
-		}(start, end, partPath)
+		})
 	}
 	wg.Wait()
 	if firstErr != nil {

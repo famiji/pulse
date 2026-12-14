@@ -13,10 +13,12 @@ package mash
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -102,7 +104,9 @@ func Screen(sketch, query string, threads int, minIdentity float64) ([]Candidate
 	for acc, ident := range cands {
 		sorted = append(sorted, Candidate{Accession: acc, Identity: ident})
 	}
-	sortByIdentity(sorted)
+	slices.SortFunc(sorted, func(a, b Candidate) int {
+		return cmp.Compare(b.Identity, a.Identity) // identity descending
+	})
 	return sorted, nil
 }
 
@@ -128,12 +132,4 @@ func WriteSeqIDList(path string, cands []Candidate) error {
 func extractAccession(comment string) string {
 	m := accessionRe.FindString(comment)
 	return m
-}
-
-func sortByIdentity(c []Candidate) {
-	for i := 1; i < len(c); i++ {
-		for j := i; j > 0 && c[j].Identity > c[j-1].Identity; j-- {
-			c[j], c[j-1] = c[j-1], c[j]
-		}
-	}
 }
