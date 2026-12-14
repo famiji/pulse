@@ -219,7 +219,7 @@ func main() {
 	if useMash {
 		if _, err := os.Stat(mashSketch); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: mash sketch not found: %s\n", mashSketch)
-			fmt.Fprintf(os.Stderr, "Build it from your plasmid FASTA, e.g.:\n  mash sketch -k 21 -s 1000 <plasmids>.fasta -o %s\n", mashSketch)
+			fmt.Fprintf(os.Stderr, "Build it from your plasmid FASTA, e.g.:\n  mash sketch -i -k 21 -s 1000 <plasmids>.fasta -o %s\n", mashSketch)
 			os.Exit(1)
 		}
 		msg(quiet, fmt.Sprintf("Prefiltering with mash sketch %s (min identity %.2f)", mashSketch, mashMin))
