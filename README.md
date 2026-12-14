@@ -41,8 +41,9 @@ pulse --getdb --segs 5
 ```
 
 `--getdb` downloads and prepares everything Pulse needs:
-`sequences.fasta.bz2` (decompressed and indexed with `makeblastdb -parse_seqids`),
-the Mash sketch, and the `nuccore.csv` / `taxonomy.csv` / `biosample.csv` metadata.
+`sequences.fasta` (decompressed from `sequences.fasta.bz2` and indexed with
+`makeblastdb -parse_seqids`), `sequences.msh` (the Mash sketch), and the
+`nuccore.csv` / `taxonomy.csv` / `biosample.csv` metadata.
 
 > **Note on the ScienceDB URL:** the `--china` option reads from the ScienceDB
 > mirror base compiled into `internal/plsdb/plsdb.go` (`scienceDBBase`). If you

@@ -34,7 +34,7 @@ import (
 // DistFile describes one file to fetch from a PLSDB mirror.
 type DistFile struct {
 	URL      string // source download URL
-	Name     string // destination file name (inside the database dir)
+	Name     string // destination file name (inside the database dir); empty means the Files() key
 	Size     int64  // expected size in bytes; 0 means unknown
 	Required bool   // a hard failure to fetch this aborts the run
 	// Transform runs after the raw file is fully downloaded (before it is
@@ -59,9 +59,11 @@ func figshareFiles() map[string]DistFile {
 		},
 		"plsdb_sketch.msh": {
 			URL: "https://ndownloader.figshare.com/files/49859763", Size: 593540312, Required: true,
+			Name: "sequences.msh", // the name cmd/pulse looks for
 		},
 		"sequences.fasta.bz2": {
 			URL: "https://ndownloader.figshare.com/files/49859772", Size: 2055633972, Required: true,
+			Name:      "sequences.fasta", // transform output, plain FASTA
 			Transform: decompressTransform,
 		},
 	}
@@ -72,24 +74,26 @@ func figshareFiles() map[string]DistFile {
 func chineseFiles() map[string]DistFile {
 	return map[string]DistFile{
 		"nuccore.csv": {
-			URL: "https://download.scidb.cn/download?fileId=200d0a231770c2dfec2d2fc29ae943d6&path=/V1/nuccore.csv&username=famiji1117@gmail.com&fileName=nuccore.csv",
+			URL:  "https://download.scidb.cn/download?fileId=200d0a231770c2dfec2d2fc29ae943d6&path=/V1/nuccore.csv&username=famiji1117@gmail.com&fileName=nuccore.csv",
 			Size: 16972243, Required: true,
 		},
 		"taxonomy.csv": {
-			URL: "https://download.scidb.cn/download?fileId=7e847114fba110d74fec0a16cfa666ac&path=/V1/taxonomy.csv&username=famiji1117@gmail.com&fileName=taxonomy.csv",
+			URL:  "https://download.scidb.cn/download?fileId=7e847114fba110d74fec0a16cfa666ac&path=/V1/taxonomy.csv&username=famiji1117@gmail.com&fileName=taxonomy.csv",
 			Size: 2365027, Required: true,
 		},
 		"biosample.csv": {
-			URL: "https://download.scidb.cn/download?fileId=13e6327aa9e4ebfc82c3671afd16212c&path=/V1/biosample.csv&username=famiji1117@gmail.com&fileName=biosample.csv",
+			URL:  "https://download.scidb.cn/download?fileId=13e6327aa9e4ebfc82c3671afd16212c&path=/V1/biosample.csv&username=famiji1117@gmail.com&fileName=biosample.csv",
 			Size: 11700408, Required: true,
 		},
 		"plsdb_sketch.msh": {
-			URL: "https://download.scidb.cn/download?fileId=72762cbdff97d3254c37f5d8743a3bdb&path=/V1/plsdb_sketch.msh&username=famiji1117@gmail.com&fileName=plsdb_sketch.msh",
+			URL:  "https://download.scidb.cn/download?fileId=72762cbdff97d3254c37f5d8743a3bdb&path=/V1/plsdb_sketch.msh&username=famiji1117@gmail.com&fileName=plsdb_sketch.msh",
 			Size: 593540312, Required: true,
+			Name: "sequences.msh", // the name cmd/pulse looks for
 		},
 		"sequences.fasta.bz2": {
-			URL: "https://download.scidb.cn/download?fileId=a981369f027db127d70e55e1a46d1d48&path=/V1/sequences.fasta.bz2&username=famiji1117@gmail.com&fileName=sequences.fasta.bz2",
+			URL:  "https://download.scidb.cn/download?fileId=a981369f027db127d70e55e1a46d1d48&path=/V1/sequences.fasta.bz2&username=famiji1117@gmail.com&fileName=sequences.fasta.bz2",
 			Size: 2055633972, Required: true,
+			Name:      "sequences.fasta", // transform output, plain FASTA
 			Transform: decompressTransform,
 		},
 	}
@@ -147,7 +151,9 @@ func Download(opts Options) error {
 	skipped := 0
 
 	for name, df := range files {
-		df.Name = name // the map key is the destination file name
+		if df.Name == "" {
+			df.Name = name // by default the map key is the destination file name
+		}
 		wg.Go(func() {
 			dest := filepath.Join(opts.Dir, df.Name)
 			err := downloadOne(client, dest, df, segs, opts.Quiet)
