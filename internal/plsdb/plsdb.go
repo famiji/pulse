@@ -174,11 +174,15 @@ func Download(opts Options) error {
 		return firstErr
 	}
 
-	// Build the BLAST database from the decompressed FASTA.
+	// Build the BLAST database from the decompressed FASTA, then remove the
+	// raw FASTA since runtime search only reads the BLAST index and Mash sketch.
 	fastaPath := filepath.Join(opts.Dir, "sequences.fasta")
 	if _, err := os.Stat(fastaPath); err == nil {
 		if err := buildBlastDB(fastaPath, opts.Quiet); err != nil {
 			return err
+		}
+		if err := os.Remove(fastaPath); err == nil && !opts.Quiet {
+			fmt.Fprintf(os.Stderr, "Removed %s (BLAST index built)\n", fastaPath)
 		}
 	}
 
