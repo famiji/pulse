@@ -36,3 +36,16 @@ func TestSortByIdentityDesc(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildScreenArgs(t *testing.T) {
+	got := buildScreenArgs("db.msh", "q.fna", 2, 0.9, true)
+	want := []string{"screen", "-w", "-i", "0.9", "-p", "2", "db.msh", "q.fna"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("winner=true: got %v, want %v", got, want)
+	}
+	gotNoW := buildScreenArgs("db.msh", "q.fna", 1, 0, false)
+	wantNoW := []string{"screen", "-p", "1", "db.msh", "q.fna"}
+	if !slices.Equal(gotNoW, wantNoW) {
+		t.Fatalf("winner=false: got %v, want %v", gotNoW, wantNoW)
+	}
+}

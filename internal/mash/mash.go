@@ -40,6 +40,23 @@ func Bin() (string, error) {
 // (--quiet) so mash's chatter does not clutter the terminal.
 var Quiet bool
 
+// WinnerTakesAll passes `-w` to `mash screen` so redundant plasmids sharing
+// the same backbone are collapsed before BLAST. Enabled by default.
+var WinnerTakesAll = true
+
+// buildScreenArgs builds the argument vector for `mash screen`.
+func buildScreenArgs(sketch, query string, threads int, minIdentity float64, winnerTakesAll bool) []string {
+	args := []string{"screen"}
+	if winnerTakesAll {
+		args = append(args, "-w")
+	}
+	if minIdentity > 0 {
+		args = append(args, "-i", strconv.FormatFloat(minIdentity, 'f', -1, 64))
+	}
+	args = append(args, "-p", strconv.Itoa(threads), sketch, query)
+	return args
+}
+
 // Candidate is one plasmid that survived the prefilter.
 type Candidate struct {
 	Accession string
@@ -63,7 +80,7 @@ func Screen(sketch, query string, threads int, minIdentity float64) ([]Candidate
 		minIdentity = 0
 	}
 
-	args := []string{"screen", "-p", strconv.Itoa(threads), sketch, query}
+	args := buildScreenArgs(sketch, query, threads, minIdentity, WinnerTakesAll)
 	cmd := exec.Command(mash, args...)
 	if !Quiet {
 		cmd.Stderr = os.Stderr

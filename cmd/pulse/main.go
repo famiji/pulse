@@ -53,6 +53,7 @@ func main() {
 		method     string
 		mashSketch string
 		mashMin    float64
+		mashWinner bool
 		getdb      bool
 		proxy      string
 		segs       int
@@ -76,6 +77,7 @@ func main() {
 	flag.StringVar(&method, "method", "mash", "Search method: 'mash' (prefilter+megablast) or 'blastn' (direct)")
 	flag.StringVar(&mashSketch, "mash-sketch", "", "Path to mash sketch (.msh). Defaults to <datadir>/<db>/sequences.msh")
 	flag.Float64Var(&mashMin, "mash-minid", 0.9, "Minimum mash identity (0..1) for a plasmid to be a candidate")
+	flag.BoolVar(&mashWinner, "mash-winner", true, "Use mash screen -w (winner-takes-all) to collapse redundant plasmid candidates")
 	flag.BoolVar(&getdb, "getdb", false, "Download the plasmid database + metadata for the selected --db, then exit")
 	flag.StringVar(&proxy, "proxy", "", "HTTP/HTTPS proxy URL to use for downloads (default: HTTP_PROXY/HTTPS_PROXY env)")
 	flag.IntVar(&segs, "segs", 0, "Concurrent Range fragments per large download (default: auto)")
@@ -217,6 +219,7 @@ func main() {
 		mashSketch = filepath.Join(datadirAbs, db, "sequences.msh")
 	}
 	if useMash {
+		mash.WinnerTakesAll = mashWinner
 		if _, err := os.Stat(mashSketch); err != nil {
 			fmt.Fprintf(os.Stderr, "ERROR: mash sketch not found: %s\n", mashSketch)
 			fmt.Fprintf(os.Stderr, "Build it from your plasmid FASTA, e.g.:\n  mash sketch -i -k 21 -s 1000 <plasmids>.fasta -o %s\n", mashSketch)
