@@ -163,13 +163,14 @@ func GetDBInfo(seqPath string) (*DBInfo, error) {
 	return info, nil
 }
 
-// hasBlastIndex checks if BLAST index files exist for the given path.
+// hasBlastIndex checks if BLAST index files exist for the given path,
+// supporting both single-volume (.nhr/.nin/.phr/.pin) and multi-volume
+// (.nal/.pal/.00.nin/.00.pin) BLAST databases.
 func hasBlastIndex(seqPath string) bool {
-	// Check for nucleotide index (.nhr, .nin, .nsq) or protein index (.phr, .pin, .psq)
-	if fileExists(seqPath+".nhr") || fileExists(seqPath+".nin") {
+	if fileExists(seqPath+".nhr") || fileExists(seqPath+".nin") || fileExists(seqPath+".nal") || fileExists(seqPath+".00.nin") {
 		return true
 	}
-	if fileExists(seqPath+".phr") || fileExists(seqPath+".pin") {
+	if fileExists(seqPath+".phr") || fileExists(seqPath+".pin") || fileExists(seqPath+".pal") || fileExists(seqPath+".00.pin") {
 		return true
 	}
 	return false

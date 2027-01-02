@@ -33,7 +33,7 @@ import (
 )
 
 // Version of Pulse.
-const Version = "1.1.0"
+const Version = "1.1.1"
 
 func main() {
 	var (
@@ -47,6 +47,7 @@ func main() {
 		minid      float64
 		mincov     float64
 		minbreadth float64
+		maxlen     int
 		datadir    string
 		db         string
 		fofn       string
@@ -71,6 +72,7 @@ func main() {
 	flag.Float64Var(&minid, "minid", 80, "Minimum DNA %identity")
 	flag.Float64Var(&mincov, "mincov", 80, "Minimum contig self-coverage (%) to count it")
 	flag.Float64Var(&minbreadth, "minbreadth", 70, "Minimum plasmid breadth (%) to report it")
+	flag.IntVar(&maxlen, "maxlen", 2500000, "Maximum reference plasmid length in bp (0 = unlimited; filters misannotated chromosomes in PLSDB)")
 	flag.StringVar(&datadir, "datadir", defaultDataDir(), "Databases folder")
 	flag.StringVar(&db, "db", "plsdb", "Plasmid database to use (e.g. plsdb)")
 	flag.StringVar(&fofn, "fofn", "", "Run on files listed in this file")
@@ -228,7 +230,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Build it from your plasmid FASTA, e.g.:\n  mash sketch -i -k 21 -s 1000 <plasmids>.fasta -o %s\n", mashSketch)
 			os.Exit(1)
 		}
-		if sc, serr := mash.LoadScreener(mashSketch); serr == nil {
+		if sc, serr := mash.LoadScreener(mashSketch, uint64(max(0, maxlen))); serr == nil {
 			screener = sc
 			msg(quiet, fmt.Sprintf("Loaded in-memory mash index %s (%d sketches, %d hashes, k=%d, seed=%d, min identity %.2f)",
 				mashSketch, sc.NumSketches(), sc.NumHashes(), sc.KmerSize, sc.HashSeed, mashMin))
@@ -378,7 +380,7 @@ func main() {
 					continue
 				}
 
-				lines := formatResults(hits, file, sep, mincov, minbreadth, getMeta)
+				lines := formatResults(hits, file, sep, mincov, minbreadth, maxlen, getMeta)
 				msg(quiet, fmt.Sprintf("Found %d plasmids in %s", len(lines), file))
 				results[idx] = fileResult{lines: lines}
 
@@ -412,7 +414,7 @@ func main() {
 }
 
 // formatResults aggregates BLAST hits into plasmid detection rows.
-func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float64, getMeta func() map[string]plasmid.Meta) []string {
+func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float64, maxlen int, getMeta func() map[string]plasmid.Meta) []string {
 	phits := make([]plasmid.Hit, 0, len(hits))
 	for _, h := range hits {
 		phits = append(phits, plasmid.Hit{
@@ -432,6 +434,7 @@ func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float6
 		MinCov:          mincov,
 		MinBreadth:      minbreadth,
 		CullOverlapping: true,
+		MaxLen:          maxlen,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: plasmid detection: %v\n", err)

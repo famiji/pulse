@@ -194,3 +194,38 @@ func TestDetectPostFilterCullingABRicate59(t *testing.T) {
 		t.Errorf("expected pSmall, got %s", res[0].Accession)
 	}
 }
+
+func TestDetectCompletenessBeatsPartialCointegrate(t *testing.T) {
+	// True 50 kb plasmid (100% breadth, 99.9% ID) vs 100 kb cointegrate (72% breadth, 98% ID).
+	// Score = unclaimed_bp * breadth^2 * weightedID must pick the complete 50 kb plasmid first.
+	hits := []Hit{
+		{QSeqID: "c1", QLen: 50000, QStart: 1, QEnd: 50000, SSeqID: "pTrue50k", SLen: 50000, SStart: 1, SEnd: 50000, PIdent: 99.9},
+		{QSeqID: "c1", QLen: 50000, QStart: 1, QEnd: 50000, SSeqID: "pCoint100k", SLen: 100000, SStart: 1, SEnd: 50000, PIdent: 98.0},
+		{QSeqID: "c2", QLen: 22000, QStart: 1, QEnd: 22000, SSeqID: "pCoint100k", SLen: 100000, SStart: 50001, SEnd: 72000, PIdent: 98.0},
+	}
+	res, err := Detect(hits, Options{MinCov: 80, MinBreadth: 70, CullOverlapping: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || res[0].Accession != "pTrue50k" {
+		t.Fatalf("expected only pTrue50k, got %+v", res)
+	}
+}
+
+func TestDetectSharedShortRepeatContigPreserved(t *testing.T) {
+	// Two distinct 10 kb plasmids (p1 has 6 kb unique + 2 kb shared IS26; p2 has 6 kb unique + same 2 kb IS26).
+	// Both reach 80% breadth with the shared 2 kb repeat and 60% (>= 0.5*70%) from unique contigs.
+	hits := []Hit{
+		{QSeqID: "c_u1", QLen: 6000, QStart: 1, QEnd: 6000, SSeqID: "p1", SLen: 10000, SStart: 1, SEnd: 6000, PIdent: 99.5},
+		{QSeqID: "c_is", QLen: 2000, QStart: 1, QEnd: 2000, SSeqID: "p1", SLen: 10000, SStart: 6001, SEnd: 8000, PIdent: 100.0},
+		{QSeqID: "c_u2", QLen: 6000, QStart: 1, QEnd: 6000, SSeqID: "p2", SLen: 10000, SStart: 1, SEnd: 6000, PIdent: 99.0},
+		{QSeqID: "c_is", QLen: 2000, QStart: 1, QEnd: 2000, SSeqID: "p2", SLen: 10000, SStart: 6001, SEnd: 8000, PIdent: 100.0},
+	}
+	res, err := Detect(hits, Options{MinCov: 80, MinBreadth: 70, CullOverlapping: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 2 {
+		t.Fatalf("expected both p1 and p2 preserved despite shared 2kb IS contig, got %d: %+v", len(res), res)
+	}
+}

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-03
+
+### Added
+
+- Iterative greedy set-cover contig assignment (`unclaimed_bp * breadth^2 * weighted_id`)
+  in `internal/plasmid/plasmid.go` with alignment-length-weighted identity and
+  shared short-repeat (`< 3 kb`) contig preservation, plus unit tests
+  (`TestDetectCompletenessBeatsPartialCointegrate`,
+  `TestDetectSharedShortRepeatContigPreserved`).
+- `--maxlen` flag (default `2,500,000` bp, `0` = unlimited) to guard against
+  misannotated whole chromosomes in uncleaned plasmid databases.
+
+### Fixed
+
+- Multi-volume BLAST database detection (`hasBlastIndex` in
+  `internal/database/database.go` now recognizes `.nal`/`.pal`/`.00.nin`/`.00.pin`
+  for databases > 4 GB such as PLSDB 2026).
+
 ## [1.1.0] - 2027-01-02
 
 ### Added

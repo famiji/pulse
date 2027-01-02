@@ -34,8 +34,9 @@ type Screener struct {
 
 // LoadScreener parses a Mash v2.x Cap'n Proto .msh file (supporting both
 // single-segment and multi-segment files, and both referenceListOld and
-// referenceList) and builds an in-memory inverted index.
-func LoadScreener(mshPath string) (*Screener, error) {
+// referenceList) and builds an in-memory inverted index. When maxLen > 0,
+// reference sketches with sequence length > maxLen are skipped.
+func LoadScreener(mshPath string, maxLen uint64) (*Screener, error) {
 	data, err := os.ReadFile(mshPath)
 	if err != nil {
 		return nil, err
@@ -182,6 +183,9 @@ func LoadScreener(mshPath string) (*Screener, error) {
 			acc = strings.TrimSpace(name)
 		}
 		if len(hashes) == 0 || acc == "" {
+			continue
+		}
+		if maxLen > 0 && seqLen > maxLen {
 			continue
 		}
 		entries = append(entries, rawEntry{acc: acc, length: seqLen, hashes: hashes})
