@@ -33,7 +33,7 @@ import (
 )
 
 // Version of Pulse.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 func main() {
 	var (
@@ -218,6 +218,9 @@ func main() {
 	if useMash && mashSketch == "" {
 		mashSketch = filepath.Join(datadirAbs, db, "sequences.msh")
 	}
+	// Load the Mash sketch once in memory for fast pure-Go screening across all
+	// input genomes (falls back to external mash binary if unsupported format).
+	var screener *mash.Screener
 	if useMash {
 		mash.WinnerTakesAll = mashWinner
 		if _, err := os.Stat(mashSketch); err != nil {
@@ -225,17 +228,32 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Build it from your plasmid FASTA, e.g.:\n  mash sketch -i -k 21 -s 1000 <plasmids>.fasta -o %s\n", mashSketch)
 			os.Exit(1)
 		}
-		msg(quiet, fmt.Sprintf("Prefiltering with mash sketch %s (min identity %.2f)", mashSketch, mashMin))
+		if sc, serr := mash.LoadScreener(mashSketch); serr == nil {
+			screener = sc
+			msg(quiet, fmt.Sprintf("Loaded in-memory mash index %s (%d sketches, %d hashes, k=%d, seed=%d, min identity %.2f)",
+				mashSketch, sc.NumSketches(), sc.NumHashes(), sc.KmerSize, sc.HashSeed, mashMin))
+		} else {
+			msg(quiet, fmt.Sprintf("Prefiltering with external mash sketch %s (min identity %.2f; in-memory loader: %v)", mashSketch, mashMin, serr))
+		}
 	}
 
-	// Load optional PLSDB-style metadata (nuccore.csv) next to the database.
-	// It adds plasmid names, hosts and topology; results work without it.
+	// Lazily load optional PLSDB-style metadata (nuccore.csv, taxonomy.csv,
+	// biosample.csv) only when at least one plasmid is actually detected.
 	metaDir := filepath.Dir(dbPath)
-	meta := plasmid.LoadAllMetadata(metaDir)
-	if len(meta) > 0 {
-		msg(quiet, fmt.Sprintf("Loaded metadata for %d plasmids from %s", len(meta), metaDir))
-	} else {
-		msg(quiet, "No nuccore.csv metadata found next to the BLAST database; using sequence titles only.")
+	var (
+		metaOnce sync.Once
+		metaMap  map[string]plasmid.Meta
+	)
+	getMeta := func() map[string]plasmid.Meta {
+		metaOnce.Do(func() {
+			metaMap = plasmid.LoadAllMetadata(metaDir)
+			if len(metaMap) > 0 {
+				msg(quiet, fmt.Sprintf("Loaded metadata for %d plasmids from %s", len(metaMap), metaDir))
+			} else {
+				msg(quiet, "No nuccore.csv metadata found next to the BLAST database; using sequence titles only.")
+			}
+		})
+		return metaMap
 	}
 
 	// Output separator and header
@@ -270,29 +288,37 @@ func main() {
 					continue
 				}
 
-				// Convert input to FASTA
-				records, err := seqio.AnyToFASTA(file)
-				if err != nil {
-					results[idx].err = fmt.Errorf("Failed to convert '%s': %v", file, err)
-					continue
-				}
-
-				// Write FASTA to a temp file for BLAST
-				tmpFile, err := os.CreateTemp("", "pulse-*.fasta")
-				if err != nil {
-					results[idx].err = err
-					continue
-				}
-				tmpPath := tmpFile.Name()
-
-				w := fasta.NewWriter(tmpFile)
-				if err := w.WriteAll(records); err != nil {
+				// If the input is already an uncompressed plain FASTA file, pass it
+				// directly to mash/blastn without parsing and rewriting a temp copy.
+				queryPath := file
+				var tmpPath string
+				if !isPlainFASTA(file) {
+					records, err := seqio.AnyToFASTA(file)
+					if err != nil {
+						results[idx].err = fmt.Errorf("Failed to convert '%s': %v", file, err)
+						continue
+					}
+					tmpFile, err := os.CreateTemp("", "pulse-*.fasta")
+					if err != nil {
+						results[idx].err = err
+						continue
+					}
+					tmpPath = tmpFile.Name()
+					w := fasta.NewWriter(tmpFile)
+					if err := w.WriteAll(records); err != nil {
+						tmpFile.Close()
+						os.Remove(tmpPath)
+						results[idx].err = err
+						continue
+					}
 					tmpFile.Close()
-					os.Remove(tmpPath)
-					results[idx].err = err
-					continue
+					queryPath = tmpPath
 				}
-				tmpFile.Close()
+				cleanupTmp := func() {
+					if tmpPath != "" {
+						os.Remove(tmpPath)
+					}
+				}
 
 				// Run BLAST. In mash mode, prefilter the database to a small
 				// set of candidate plasmids first, then BLAST only those.
@@ -302,31 +328,39 @@ func main() {
 					MinID:     minid,
 					Threads:   threads,
 					EValue:    "1E-20",
-					CullLimit: 1,
+					CullLimit: 0, // Do not cull before --mincov/--minbreadth (ABRicate #59)
 					MaxTarget: 10000,
 				}
 				if useMash {
-					cands, err := mash.Screen(mashSketch, tmpPath, threads, mashMin)
+					var (
+						cands []mash.Candidate
+						err   error
+					)
+					if screener != nil {
+						cands, err = screener.ScreenFASTA(queryPath, mashMin, mashWinner)
+					} else {
+						cands, err = mash.Screen(mashSketch, queryPath, threads, mashMin)
+					}
 					if err != nil {
-						os.Remove(tmpPath)
+						cleanupTmp()
 						results[idx].err = fmt.Errorf("mash prefilter failed on '%s': %v", file, err)
 						continue
 					}
 					if len(cands) == 0 {
-						os.Remove(tmpPath)
+						cleanupTmp()
 						msg(quiet, fmt.Sprintf("No candidates found for %s", file))
 						results[idx] = fileResult{lines: nil}
 						continue
 					}
 					seqidFile, err := os.CreateTemp("", "pulse-seqid-*.txt")
 					if err != nil {
-						os.Remove(tmpPath)
+						cleanupTmp()
 						results[idx].err = err
 						continue
 					}
 					if err := mash.WriteSeqIDList(seqidFile.Name(), cands); err != nil {
 						seqidFile.Close()
-						os.Remove(tmpPath)
+						cleanupTmp()
 						results[idx].err = err
 						continue
 					}
@@ -334,8 +368,8 @@ func main() {
 					opts.SeqIDList = seqidFile.Name()
 				}
 
-				hits, err := blast.Run(tmpPath, opts)
-				os.Remove(tmpPath)
+				hits, err := blast.Run(queryPath, opts)
+				cleanupTmp()
 				if useMash {
 					os.Remove(opts.SeqIDList)
 				}
@@ -344,7 +378,7 @@ func main() {
 					continue
 				}
 
-				lines := formatResults(hits, file, sep, mincov, minbreadth, meta)
+				lines := formatResults(hits, file, sep, mincov, minbreadth, getMeta)
 				msg(quiet, fmt.Sprintf("Found %d plasmids in %s", len(lines), file))
 				results[idx] = fileResult{lines: lines}
 
@@ -378,7 +412,7 @@ func main() {
 }
 
 // formatResults aggregates BLAST hits into plasmid detection rows.
-func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float64, meta map[string]plasmid.Meta) []string {
+func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float64, getMeta func() map[string]plasmid.Meta) []string {
 	phits := make([]plasmid.Hit, 0, len(hits))
 	for _, h := range hits {
 		phits = append(phits, plasmid.Hit{
@@ -394,12 +428,20 @@ func formatResults(hits []blast.Hit, file, sep string, mincov, minbreadth float6
 		})
 	}
 
-	res, err := plasmid.Detect(phits, plasmid.Options{MinCov: mincov, MinBreadth: minbreadth})
+	res, err := plasmid.Detect(phits, plasmid.Options{
+		MinCov:          mincov,
+		MinBreadth:      minbreadth,
+		CullOverlapping: true,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: plasmid detection: %v\n", err)
 		return nil
 	}
+	if len(res) == 0 {
+		return nil
+	}
 
+	meta := getMeta()
 	lines := make([]string, 0, len(res))
 	for _, r := range res {
 		acc := plasmid.NormalizeAccession(r.Accession)
@@ -484,6 +526,26 @@ func defaultDataDir() string {
 		}
 	}
 	return "db"
+}
+
+func isPlainFASTA(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var buf [64]byte
+	n, err := f.Read(buf[:])
+	if n == 0 {
+		return false
+	}
+	for _, b := range buf[:n] {
+		if b == ' ' || b == '\t' || b == '\r' || b == '\n' {
+			continue
+		}
+		return b == '>'
+	}
+	return false
 }
 
 func msg(quiet bool, args ...string) {

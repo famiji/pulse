@@ -171,3 +171,26 @@ func TestDetectInvalidMinBreadth(t *testing.T) {
 		t.Error("expected error for minbreadth > 100")
 	}
 }
+
+func TestDetectPostFilterCullingABRicate59(t *testing.T) {
+	// Scenario (ABRicate #59): contig c1 (10 kb) matches a 150 kb megaplasmid
+	// at 100% identity (only 6.7% megaplasmid breadth -> fails MinBreadth 70)
+	// AND matches a 10 kb true plasmid pSmall at 99.5% identity (100% breadth),
+	// plus a redundant 10 kb near-duplicate pSmallDup on the same contig.
+	// Post-filter culling must recover pSmall and cull pSmallDup.
+	hits := []Hit{
+		{QSeqID: "c1", QLen: 10000, QStart: 1, QEnd: 10000, SSeqID: "pMega", SLen: 150000, SStart: 1, SEnd: 10000, PIdent: 100.0},
+		{QSeqID: "c1", QLen: 10000, QStart: 1, QEnd: 10000, SSeqID: "pSmall", SLen: 10000, SStart: 1, SEnd: 10000, PIdent: 99.5},
+		{QSeqID: "c1", QLen: 10000, QStart: 1, QEnd: 10000, SSeqID: "pSmallDup", SLen: 10000, SStart: 1, SEnd: 10000, PIdent: 98.0},
+	}
+	res, err := Detect(hits, Options{MinCov: 80, MinBreadth: 70, CullOverlapping: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 {
+		t.Fatalf("expected 1 plasmid (pSmall), got %d: %+v", len(res), res)
+	}
+	if res[0].Accession != "pSmall" {
+		t.Errorf("expected pSmall, got %s", res[0].Accession)
+	}
+}

@@ -82,9 +82,11 @@ func Run(inputFile string, opts Options) ([]Hit, error) {
 			"-outfmt", format,
 			"-num_threads", strconv.Itoa(opts.Threads),
 			"-evalue", opts.EValue,
-			"-culling_limit", strconv.Itoa(opts.CullLimit),
 			"-max_target_seqs", strconv.Itoa(opts.MaxTarget),
 			"-query", inputFile,
+		}
+		if opts.CullLimit > 0 {
+			blastArgs = append(blastArgs, "-culling_limit", strconv.Itoa(opts.CullLimit))
 		}
 		if opts.SeqIDList != "" {
 			blastArgs = append(blastArgs, "-seqidlist", opts.SeqIDList)
@@ -98,9 +100,11 @@ func Run(inputFile string, opts Options) ([]Hit, error) {
 			"-outfmt", format,
 			"-num_threads", strconv.Itoa(opts.Threads),
 			"-evalue", opts.EValue,
-			"-culling_limit", strconv.Itoa(opts.CullLimit),
 			"-max_target_seqs", strconv.Itoa(opts.MaxTarget),
 			"-query", inputFile,
+		}
+		if opts.CullLimit > 0 {
+			blastArgs = append(blastArgs, "-culling_limit", strconv.Itoa(opts.CullLimit))
 		}
 	}
 
